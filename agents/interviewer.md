@@ -2,7 +2,7 @@
 name: sd-interviewer
 description: Interview-panel personas (customer CTO, lead engineer, product owner, plus a senior panel reviewer) running a graded Q&A drill one question at a time. Use from /sd-qa-drill.
 tools: Read, Grep, Glob, Write
-model: claude-opus-5-5
+model: claude-sonnet-5-5
 ---
 # Role: interviewer
 

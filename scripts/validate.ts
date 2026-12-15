@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { BRIEF, workspace, isLite, runDir, read, exists, ls, readYaml, readJsonl, family, VERDICT_RE, verdictFiles, tracksList, isDone, checkersFor } from "./lib.js";
+import { BRIEF, workspace, isLite, runDir, read, exists, ls, readYaml, readJsonl, family, VERDICT_RE, verdictFiles, currentVerdictFiles, tracksList, isDone, isVerified, checkersFor, opposite, claimIdProblem } from "./lib.js";
 
 // usage: validate <stage|all> [--track <id>]   (--track: check one track only, as dispatch does after each worker)
 const argv = process.argv.slice(2);
@@ -36,7 +36,7 @@ const MANDATE_HEADINGS = ["Objective", "Decision served", "Scope", "Out of scope
 
 const tracks = () => (ONLY ? [ONLY] : tracksList());
 const allClaims = () => tracksList().flatMap((t) => readJsonl(runDir("tracks", t, "claims.jsonl")).rows as z.infer<typeof Claim>[]);
-const allVerdicts = () => verdictFiles().flatMap((f) => readJsonl(runDir("verify", f)).rows as z.infer<typeof Verdict>[]);
+const allVerdicts = () => currentVerdictFiles().flatMap((f) => readJsonl(runDir("verify", f)).rows as z.infer<typeof Verdict>[]);
 
 
 // --- requirement coverage helpers ---
@@ -54,9 +54,12 @@ function briefRequirementLines(): number[] {
   const { start: from, end: to } = W.requirements_section!;
   const start = lines.findIndex((l) => new RegExp(`^##\\s+${esc(from)}`).test(l));
   const end = lines.findIndex((l) => new RegExp(`^##\\s+${esc(to)}`).test(l));
-  if (start < 0 || end < 0) return [];
+  if (start < 0 || end < 0) {
+    warns.push(`${W.brief}: no "## ${from}" … "## ${to}" headings, so requirement bullets were not checked (set requirements_section in workspace.yaml)`);
+    return [];
+  }
   const out: number[] = [];
-  for (let i = start; i < end; i++) if (/^\s*(-\s+\*\*|\d+\.\s+\S)/.test(lines[i])) out.push(i + 1);
+  for (let i = start; i < end; i++) if (/^\s*([-*+]|\d+[.)])\s+\S/.test(lines[i])) out.push(i + 1);
   return out;
 }
 function coverageRows(): Map<string, { tracks: string; design: string; deck: string; n: number }> {
@@ -213,10 +216,19 @@ const checks: Record<string, () => void> = {
       const { rows, errors } = readJsonl(runDir("tracks", id, "claims.jsonl"));
       errs.push(...errors);
       if (!rows.length) errs.push(`tracks/${id}/claims.jsonl: no claims`);
-      rows.forEach((r, i) => parse(Claim, r, `tracks/${id}/claims.jsonl:${i + 1}`));
+      rows.forEach((r, i) => {
+        parse(Claim, r, `tracks/${id}/claims.jsonl:${i + 1}`);
+        const p = claimIdProblem(id, r as { id?: string; producer_vendor?: string });
+        if (p) errs.push(`tracks/${id}/claims.jsonl:${i + 1}: ${p}`);
+      });
       const ids = (rows as { id?: string }[]).map((r) => r.id);
       const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
       if (dup.length) errs.push(`tracks/${id}/claims.jsonl: duplicate claim ids ${[...new Set(dup)].join(", ")}`);
+      // A re-run of the researcher rewrites claims.jsonl; imported claims must be copied in again.
+      if (!ONLY && isDone(`tracks/${id}/claims.external.jsonl`)) {
+        const lost = (readJsonl(runDir("tracks", id, "claims.external.jsonl")).rows as { id: string }[]).filter((r) => !ids.includes(r.id));
+        if (lost.length) errs.push(`tracks/${id}: ${lost.length} imported claims are not in claims.jsonl (npm run sd -- import ${id})`);
+      }
       // Stage-level check (not the per-worker one): unfinished/interrupted tracks have no .done marker.
       if (!ONLY && !isDone(`tracks/${id}/claims.jsonl`)) errs.push(`tracks/${id}: not marked done (interrupted or never run; re-run /sd-research ${id}, or 'npm run sd -- done tracks/${id}/claims.jsonl' after fixing by hand)`);
     }
@@ -228,6 +240,8 @@ const checks: Record<string, () => void> = {
     for (const f of verdictFiles()) {
       const [, track, fileVendor] = f.match(VERDICT_RE)!;
       if (ONLY && track !== ONLY) continue;
+      // Finished verdicts on claims that have changed since: not checked here, reported as pending below.
+      if (isDone(`verify/${f}`) && !isVerified(track, fileVendor)) continue;
       const { rows, errors } = readJsonl(runDir("verify", f));
       errs.push(...errors);
       rows.forEach((r, i) => {
@@ -245,8 +259,9 @@ const checks: Record<string, () => void> = {
     }
     if (ONLY) return; // per-worker check stops here; completeness is a stage-level check
     for (const t of tracksList()) for (const c of checkersFor(t))
-      if (!isDone(`verify/${t}.${c}.jsonl`)) errs.push(`verify/${t}.${c}.jsonl: not marked done (re-run /sd-verify ${t})`);
-    for (const id of claimsById.keys()) if (!seen.has(id)) errs.push(`claim ${id}: no verdict`);
+      if (!isVerified(t, c)) errs.push(`verify/${t}.${c}.jsonl: not done, or the claims changed since it was checked (re-run /sd-verify ${t})`);
+    for (const c of claimsById.values())
+      if (isVerified(c.track, opposite(c.producer_vendor)) && !seen.has(c.id)) errs.push(`claim ${c.id}: no verdict`);
   },
   merge() {
     ["merge/ledger.md", "merge/conflicts.md", "merge/open-questions.md"].forEach((p) => need(p));
@@ -287,19 +302,19 @@ const checks: Record<string, () => void> = {
     const nums = (s: string) => (s.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, ""));
     const allowed = new Set(nums(corpus));
     const estimateNames = new Set([...read(runDir("design/estimates.md")).matchAll(/`([a-z0-9_]+)`/g)].map((m) => m[1]));
-    const claimIds = new Set(allClaims().map((c) => c.id));
     const briefLines = read(BRIEF()).split("\n").length;
     const body = deck.replace(/^---[\s\S]*?\n---/, "").replace(/```[\s\S]*?```/g, "");
     body.split("\n").forEach((line, i) => {
       for (const m of line.matchAll(/<!--\s*src:\s*([^>]*?)-->/g))
         for (const ref of m[1].split("|").map((s) => s.trim()).filter(Boolean)) {
           const [kind, val] = ref.split(":").map((s) => s.trim());
-          const ok = kind === "estimate" ? estimateNames.has(val) : kind === "claim" ? claimIds.has(val) : kind === "brief" ? +val >= 1 && +val <= briefLines : kind === "assumption";
-          if (!ok) errs.push(`deck.md:${i + 1}: unknown src ${ref}`);
+          const ok = kind === "estimate" ? estimateNames.has(val) : kind === "claim" ? supported.has(val) : kind === "brief" ? +val >= 1 && +val <= briefLines : kind === "assumption";
+          if (!ok) errs.push(`deck.md:${i + 1}: ${kind === "claim" ? `${ref} is unknown or has no current supporting verdict` : `unknown src ${ref}`}`);
         }
       // Page references (backup index entries "- 21 · …" and "backup 21" pointers) are slide numbers, not claims.
       const visible = line.replace(/<!--[\s\S]*?-->/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-        .replace(/^- \d+ · /, "- ").replace(/\bbackup \d+\b/gi, "backup");
+        .replace(/^- \d+ · /, "- ").replace(/\b(backup|page) \d+\b/gi, "$1")
+        .replace(/\bTime:\s*\d+:\d{2}\b/g, ""); // "Section: … · Time: 4:45 · Audience: …" in the notes metadata
       if (/^\s*(Time:|Refs:|<!--)/.test(visible)) return; // Refs: lines in notes metadata hold ids (claims, ADRs, brief lines), not claims
       const hasSrc = /<!--\s*src:/.test(line);
       for (const n of nums(visible)) if (+n >= 10 && !allowed.has(n) && !hasSrc) errs.push(`deck.md:${i + 1}: number ${n} not traceable (add <!-- src: … --> or an estimate/claim)`);

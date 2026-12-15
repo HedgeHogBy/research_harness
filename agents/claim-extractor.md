@@ -10,7 +10,7 @@ model: claude-sonnet-5-5
 
 **Do:**
 - Extract only claims relevant to the mandate. One checkable statement per claim, with the report's cited URL as `source` and a verbatim quote from **that source** if you can open it; if you can only quote the report, set `confidence: "low"` and add `"note":"quote from report, source not opened"`.
-- Write them in one go to the out file named in your task (`tracks/<track-id>/claims.external.jsonl`; the skill merges it into `claims.jsonl`), with ids `<track-id>-x001…`, `producer_vendor` = the vendor that wrote the report (`chatgpt-dr`, `claude-dr`, `gemini-dr`), so the verifier is chosen as a different vendor.
+- Write them in one go to the out file named in your task (`tracks/<track-id>/claims.external.jsonl`; the skill merges it into `claims.jsonl`), with ids `<track-id>-x001…` (never `-c…`, which are the researcher's; `sd import` rejects other ids) and `track` = `<track-id>`, `producer_vendor` = the vendor that wrote the report (`chatgpt-dr`, `claude-dr`, `gemini-dr`), so the verifier is chosen as a different vendor.
 
 **Don't:** copy report prose; keep claims without a source URL unless typed `assumption`.
 

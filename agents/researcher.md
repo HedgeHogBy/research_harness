@@ -1,6 +1,6 @@
 ---
 name: sd-researcher
-description: Answers exactly one research mandate with cited, atomic claims written to claims.jsonl. Use from /sd-research, one instance per track, in a fresh context.
+description: Answers exactly one research mandate with cited, atomic claims written to claims.jsonl. Runs only through scripts/dispatch.sh (from /sd-research, one fresh process per track); do not launch it as an in-session subagent.
 tools: Read, Grep, Glob, WebSearch, WebFetch, Write
 model: claude-sonnet-5-5
 ---

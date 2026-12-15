@@ -5,13 +5,23 @@ paginate: true
 ---
 
 <!-- _class: title -->
+# Bike-share availability
+
+<!-- notes: Structure: title -->
+
+---
+
 # Ingestion is easy; agreeing on 3 vendor formats is the hard part
 
 - 2,000 stations every 30 s <!-- src: brief:3 -->
 - Average ingest is only `ingest_avg_ups` updates/s <!-- src: estimate:ingest_avg_ups -->
 - Freshness contract via feed ttl <!-- src: claim:t1-ingest-c001 -->
 
-<!-- notes: Section: HLA. Time: 4:00. Audience: all. Lead with the numbers. PO: fresh map · Eng: idempotent upserts · CTO: one service. -->
+<!-- notes:
+• Lead with the numbers.
+——— metadata ———
+Section: HLA · Time: 4:15 · Audience: all
+Refs: A1, t1-ingest-c001 -->
 
 ---
 
@@ -19,7 +29,12 @@ paginate: true
 
 ![w:900](img/data-flow.svg)
 
-<!-- notes: Section: HLA. Time: 4:00. Audience: Eng, CTO. Walk the flow left to right. Eng: one normaliser per vendor format. CTO: no new infrastructure. -->
+<!-- notes:
+• Walk the flow left to right.
+——— metadata ———
+Section: HLA · Time: 3:45 · Audience: Eng, CTO
+Eng: one normaliser per vendor format.
+CTO: no new infrastructure. -->
 
 ---
 
@@ -28,7 +43,14 @@ paginate: true
 - Freshness measured per station, per minute
 - Stale stations shown greyed, not empty
 
-<!-- notes: Section: Deep. Time: 5:00. Audience: PO. PO: what the rider sees when data is late. -->
+<!-- notes:
+• Riders always see how old a value is.
+
+If asked: What if a vendor goes silent?
+→ The station turns grey and shows its last update.
+——— metadata ———
+Section: Deep · Time: 5:00 · Audience: PO
+PO: what the rider sees when data is late. -->
 
 ---
 
@@ -36,7 +58,11 @@ paginate: true
 
 - Key: station + report time; late reports ignored
 
-<!-- notes: Section: Deep. Time: 5:00. Audience: Eng. Eng: replay any feed without double counting. -->
+<!-- notes:
+• A replay changes nothing.
+——— metadata ———
+Section: Deep · Time: 5:00 · Audience: Eng
+Eng: replay any feed without double counting. -->
 
 ---
 
@@ -44,7 +70,12 @@ paginate: true
 
 - Three adapters; shared schema; contract tests per vendor
 
-<!-- notes: Section: Deep. Time: 5:00. Audience: CTO, Eng. CTO: no vendor lock-in. Eng: adapters are small and testable. -->
+<!-- notes:
+• We build only the adapters.
+——— metadata ———
+Section: Deep · Time: 5:00 · Audience: CTO, Eng
+CTO: no vendor lock-in.
+Eng: adapters are small and testable. -->
 
 ---
 
@@ -52,21 +83,34 @@ paginate: true
 
 - Peak ingest stays small; one Postgres covers it <!-- src: estimate:ingest_peak_ups -->
 
-<!-- notes: Section: Scale. Time: 6:00. Audience: CTO. CTO: cost is dominated by the map API, not ingestion. -->
+<!-- notes:
+• One database covers the peak.
+——— metadata ———
+Section: Scale · Time: 6:00 · Audience: CTO
+CTO: cost is dominated by the map API, not ingestion. -->
 
 ---
 
 # First two weeks: one vendor live, freshness dashboard
 
-<!-- notes: Section: Close. Time: 1:00. Audience: all. -->
+<!-- notes:
+• One vendor live first.
+——— metadata ———
+Section: Close · Time: 1:00 · Audience: all -->
+
+---
+
+# Questions
+
+<!-- notes: Thank you, over to you. Structure: qa -->
 
 ---
 
 <!-- _class: divider -->
 # Backup
 
-- 9 · What if a vendor goes silent?
-- 10 · Why not a message queue?
+- 11 · What if a vendor goes silent?
+- 12 · Why not a message queue?
 
 ---
 

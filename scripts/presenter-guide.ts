@@ -17,7 +17,8 @@ type S = { n: number; title: string; talk: string; ask: string; section: string;
 const slides: S[] = deck.split(/^---\s*$/m).map((raw, i) => {
   const title = (raw.match(/^#\s+(.+)$/m)?.[1] ?? "").trim();
   const note = raw.match(/<!-- notes:([\s\S]*?)-->/)?.[1] ?? "";
-  const [spoken, meta = ""] = note.split(/^——— metadata ———$/m);
+  // Structural slides have no metadata divider: "<optional transition sentence> Structure: title|section|qa|figure".
+  const [spoken, meta = ""] = /^——— metadata ———$/m.test(note) ? note.split(/^——— metadata ———$/m) : note.split(/(?=\bStructure:\s*\w)/);
   const askAt = spoken.search(/^If asked:/m);
   const talk = (askAt >= 0 ? spoken.slice(0, askAt) : spoken).trim();
   const ask = askAt >= 0 ? spoken.slice(askAt).replace(/^If asked:\s*/, "").trim() : "";

@@ -5,6 +5,7 @@
 # Resumability contract:
 #  - <out-file>.done is written ONLY after a successful call whose output passes --validate (if given).
 #    Skills skip steps whose .done exists; a missing .done means "not finished", whatever files exist.
+#  - For a verdict file the marker also holds claims=<hash of the blinded input>, so verdicts expire when claims change.
 #  - Before running, a leftover <out-file> without .done (partial/interrupted) is moved to raw/ so it can't be mixed in.
 #  - Quota is detected from the CLI's own error status (Claude JSON is_error/api_error_status, Codex error events),
 #    never from model text. On quota: exit 3, no retry, no vendor swap. Transient error/timeout: one retry.
@@ -42,6 +43,12 @@ BIN="$(IFS=; resolve_bin)"
 [ -x "$BIN" ] || { echo "$VENDOR CLI not found (set $(echo "$VENDOR" | tr a-z A-Z)_BIN)" >&2; exit 4; }
 
 STAMP="$(date +%Y%m%d-%H%M%S)-$ROLE-$VENDOR-$$"
+# Hash what the verifier is about to read (same hash as claimsHash in lib.ts), before anything is moved or spent.
+CLAIMS_HASH=""
+case "$VALIDATE" in verify:*) IN="$RUNDIR/verify/input/$(basename "$OUT")"
+  [ -s "$IN" ] || { echo "no blinded input $IN (npm run sd -- blind ${VALIDATE#*:})" >&2; exit 2; }
+  CLAIMS_HASH="$(shasum -a 256 < "$IN" | cut -c1-16)"
+  [[ "$CLAIMS_HASH" =~ ^[0-9a-f]{16}$ ]] || { echo "cannot hash $IN (is shasum installed?); nothing was run" >&2; exit 1; };; esac
 # Not finished until proven otherwise; move any partial leftover aside.
 rm -f "$OUT.done"
 if [ -e "$OUT" ]; then mv "$OUT" "$RAW/$STAMP.prev.$(basename "$OUT")"; echo "moved unfinished $OUT -> $RAW/$STAMP.prev.$(basename "$OUT")" >&2; fi
@@ -49,10 +56,12 @@ if [ -e "$OUT" ]; then mv "$OUT" "$RAW/$STAMP.prev.$(basename "$OUT")"; echo "mo
 FULL="$RAW/$STAMP.prompt.md"
 {
   awk 'NR==1 && $0=="---" {fm=1; next} fm && $0=="---" {fm=0; next} !fm' "$ROLE_FILE"
-  printf '\n\n'; "$TSX" scripts/sd.ts ws
+  printf '\n\n'; "$TSX" scripts/sd.ts context
   printf 'Repo root is the working directory; relative paths below are relative to it (an external workspace is given as absolute paths).\n'
-  printf 'You are running on vendor: %s. Use this value for producer_vendor / checker_vendor fields.\n' "$VENDOR"
-  if [ -n "$FILES" ]; then printf '\nFiles you may read (read nothing else except the brief, the assessment, AGENTS.md, CONTEXT.md and templates/):\n'; tr ',' '\n' <<<"$FILES" | sed 's/^/- /'; fi
+  printf 'The workspace description above is the context of this task: take the brief, run and citation paths from it wherever a role or AGENTS.md says CONTEXT.md. Do not open the CONTEXT.md file; it may describe another workspace.\n'
+  if [ "$ROLE" = claim-extractor ]; then printf 'You are running on vendor: %s. producer_vendor is the vendor that wrote the report, not yours.\n' "$VENDOR"
+  else printf 'You are running on vendor: %s. Use this value for producer_vendor / checker_vendor fields.\n' "$VENDOR"; fi
+  if [ -n "$FILES" ]; then printf '\nFiles you may read (read nothing else except the brief, the assessment, AGENTS.md and templates/):\n'; tr ',' '\n' <<<"$FILES" | sed 's/^/- /'; fi
   [ "$WEB" = 1 ] && printf '\nWeb search is allowed. Use generic topic queries; never paste brief text into a search.\n'
   printf '\nExpected main output file: %s (write it in one go when your work is complete).\nWhen finished, reply with a 3-line summary of what you wrote.\n\n# Task\n' "$OUT"
   cat "$PROMPT_FILE"
@@ -95,7 +104,9 @@ if [ "$STATUS" = ok ]; then
       echo "[invalid] $ROLE@$VENDOR -> $OUT (no .done; errors in $RAW/$STAMP.validate.txt; retry with them appended)" >&2; exit 5
     fi
   fi
-  date -u +%FT%TZ > "$OUT.done"
+  # Publish the marker in one step, and only if every line of it was written.
+  if { date -u +%FT%TZ && { [ -z "$CLAIMS_HASH" ] || echo "claims=$CLAIMS_HASH"; }; } > "$OUT.done.tmp" && mv -f "$OUT.done.tmp" "$OUT.done"; then :
+  else rm -f "$OUT.done.tmp" "$OUT.done"; echo "cannot write $OUT.done" >&2; exit 1; fi
   echo "[ok] $ROLE@$VENDOR -> $OUT (done)"; exit 0
 fi
 case "$STATUS" in

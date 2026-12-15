@@ -9,5 +9,5 @@ Run dir: `D=$(npm run -s sd -- dir)`; paths below are relative to `$D/`. Workspa
 2. Run `npm run estimate` so the architect sees current numbers.
 3. Launch role `architect` (Claude Opus).
 4. Run the `sd-estimate` skill (new calc inputs may have been proposed).
-5. `npm run validate -- design` (includes: every requirement id has a filled row in `design/coverage.md`).
+5. `npm run validate -- design` (includes: every requirement id has a filled row in `design/coverage.md`), then `npm run validate -- intake` (the architect adds entries to `intake/assumptions.yaml`).
 6. **Stop.** Human edits ADRs and sets `Status: Accepted` (or Rejected) on each, then `npm run sd -- approve design`.

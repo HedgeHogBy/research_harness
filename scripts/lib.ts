@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -115,6 +116,41 @@ export function checkersFor(track: string): string[] {
   const rows = readJsonl(runDir("tracks", track, "claims.jsonl")).rows as { producer_vendor?: string }[];
   return [...new Set(rows.map((r) => opposite(r.producer_vendor ?? "")))].sort();
 }
+
+/**
+ * Claim ids: <track>-c<n> from the researcher (producer_vendor claude|codex), <track>-x<n> from an imported report
+ * (producer_vendor = the report's vendor, e.g. chatgpt-dr). Returns what is wrong, or "" if the id fits its producer.
+ */
+export function claimIdProblem(track: string, r: { id?: string; producer_vendor?: string }): string {
+  const kind = r.id?.startsWith(`${track}-`) ? r.id.slice(track.length + 1).match(/^([cx])\d+$/)?.[1] : undefined;
+  if (!kind) return `id ${r.id} must look like ${track}-c001 (or ${track}-x001 for an imported report)`;
+  const native = r.producer_vendor === "claude" || r.producer_vendor === "codex";
+  if (kind === "x" && native) return `id ${r.id}: -x ids are reserved for imported reports, but producer_vendor is ${r.producer_vendor}`;
+  if (kind === "c" && !native) return `id ${r.id}: an imported claim (producer_vendor ${r.producer_vendor}) needs an -x id`;
+  return "";
+}
+
+/** What each checker vendor of a track may see (id/claim/type/source only), as the exact text of its verify/input file. */
+export function blindInputs(track: string): Record<string, string> {
+  const by: Record<string, string> = {};
+  for (const r of readJsonl(runDir("tracks", track, "claims.jsonl")).rows as Record<string, string>[]) {
+    const c = opposite(r.producer_vendor ?? "");
+    by[c] = (by[c] ?? "") + JSON.stringify({ id: r.id, claim: r.claim, type: r.type, source: r.source }) + "\n";
+  }
+  return by;
+}
+export const claimsHash = (blindText: string) => createHash("sha256").update(blindText).digest("hex").slice(0, 16);
+/**
+ * Verdicts count only for the claims they were made on: the .done marker of a verdict file holds claims=<hash of the
+ * blinded claims>. Re-researching a track, importing a report or editing a claim changes the hash, so the check is pending again.
+ */
+export function isVerified(track: string, checker: string): boolean {
+  const input = blindInputs(track)[checker];
+  const marker = read(runDir("verify", `${track}.${checker}.jsonl.done`));
+  return !!input && marker.match(/^claims=(\w+)$/m)?.[1] === claimsHash(input);
+}
+/** Verdict files whose verdicts are finished and match the current claims. */
+export const currentVerdictFiles = () => verdictFiles().filter((f) => { const [, t, c] = f.match(VERDICT_RE)!; return isVerified(t, c); });
 
 /** Estimate formula; workspaces export `default: Formula[]` from estimate.formulas.ts. */
 export type Formula = { name: string; unit: string; uses: string[]; f: (v: Record<string, number>) => number; why: string };

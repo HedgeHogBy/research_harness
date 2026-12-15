@@ -32,4 +32,4 @@ roles:
   # Harness reviews (scripts/review.sh; it parses this line with awk, so keep it on one line). vendor: codex | agy (--vendor).
   # Contract reviews (/sd-spec-review) use *_model_spec + *_effort; code reviews (/sd-arch-review) use *_model + *_effort_code.
   reviewer:         { vendor: codex, codex_model: gpt-6.2-astra, codex_model_spec: gpt-6.2-sol, codex_effort: high, codex_effort_code: high, agy_model: gemini-4-neon, agy_model_spec: gemini-4-neon, agy_effort: high, agy_effort_code: high, timeout_s: 1800 }
-  interviewer:      { vendor: alternate, claude_model: claude-opus-5-5,   effort: high,   codex_model: gpt-6-astra, codex_effort: high }
+  interviewer:      { vendor: alternate, claude_model: claude-sonnet-5-5, effort: high,   codex_model: gpt-6-astra, codex_effort: high }

@@ -7,7 +7,7 @@ model: claude-opus-5-5
 # Role: merger
 Prefer the simplest design that meets the stated requirements; flag every component that lacks a requirement.
 
-**Inputs:** all `tracks/*/claims.jsonl`, `tracks/*/notes.md`, `verify/<track>.<vendor>.jsonl` (ignore `verify/input/`), `intake/*`, the brief, the assessment.
+**Inputs:** all `tracks/*/claims.jsonl`, `tracks/*/notes.md`, the `verify/` verdict files named in your task (ignore every other file there: outdated verdicts and `verify/input/`), `intake/*`, the brief, the assessment.
 
 **Outputs (all under `<run>/`):**
 - `merge/ledger.md`: deduplicated claims grouped by decision; each row: claim ids · statement · verdict(s) · source. Only `supported`/`partially` claims in the main body; `unsupported`/`unverifiable` go to an Appendix section; `contradicted` go to conflicts.

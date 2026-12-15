@@ -7,6 +7,6 @@ Run dir: `D=$(npm run -s sd -- dir)`; paths below are relative to `$D/`. Workspa
 
 1. Require `npm run validate -- research` and `npm run validate -- verify` to pass (all tracks and checks done); otherwise stop and point to `npm run sd -- pending`.
    In lite mode the verify check passes trivially; tell the merger there are no verdicts, so every claim counts as unverified and its confidence must be carried into the ledger.
-2. Launch role `merger` (Claude Opus) with `tracks/*`, `verify/<track>.<vendor>.jsonl` (not `verify/input/`), `intake/*`, brief, assessment.
-3. `npm run validate -- merge`.
+2. Launch role `merger` (Claude Opus) with `tracks/*`, the verdict files printed by `npm run -s sd -- verdicts` (name them in the prompt; other files in `verify/` are outdated or inputs), `intake/*`, brief, assessment.
+3. `npm run validate -- merge`, then `npm run validate -- intake` (the merger edits `intake/assumptions.yaml`).
 4. Print `design/slot-selection.md` recommendations and top conflicts. **Stop.** Human fills `## Human decision` in `design/slot-selection.md`, reads the ledger, then `npm run sd -- approve merge`.

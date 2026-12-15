@@ -2,7 +2,7 @@
 name: sd-reviewer
 description: Fresh-context, read-only review of the harness itself (scripts, skills, roles, templates, docs) against the AGENTS.md principles and README.md. Runs on Codex or Antigravity CLI (`agy`) via scripts/review.sh; used by /sd-arch-review (code) and /sd-spec-review (contracts).
 tools: Read, Grep, Glob, Bash, WebSearch
-model: claude-opus-5-5
+model: claude-sonnet-5-5
 ---
 # Role: reviewer
 

@@ -1,9 +1,9 @@
-// Harness CLI: init | use | ls | wsdir | ws | dir | mode | theme | new | approve | blind | cfg | finish | pending | done | undone | status
-import { mkdirSync, writeFileSync, rmSync, appendFileSync, copyFileSync, existsSync, statSync } from "node:fs";
+// Harness CLI: init | use | ls | wsdir | ws | context | dir | mode | theme | new | approve | blind | import | verdicts | cfg | finish | pending | done | undone | status
+import { mkdirSync, writeFileSync, rmSync, appendFileSync, copyFileSync, existsSync, renameSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
-  ROOT, WS, rel, workspace, workspacesRoot, resolveWorkspace, absPath, isExternal, INTERNAL_WS_ROOT, CURRENT_FILE, workspaceDir, BRIEF, isLite, runId, runDir, read, exists, ls, readYaml, readJsonl, family, opposite,
-  verdictFiles, tracksList, isDone, checkersFor,
+  ROOT, WS, rel, workspace, workspacesRoot, resolveWorkspace, absPath, isExternal, INTERNAL_WS_ROOT, CURRENT_FILE, workspaceDir, BRIEF, isLite, runId, runDir, read, exists, ls, readYaml, readJsonl, family,
+  verdictFiles, tracksList, isDone, checkersFor, VERDICT_RE, blindInputs, claimIdProblem, claimsHash, isVerified, currentVerdictFiles,
 } from "./lib.js";
 
 const args = process.argv.slice(2);
@@ -102,17 +102,51 @@ function approve(stage: string) {
 
 /** Verifier sees id/claim/type/source only. One input + one verdict file per checker vendor (never appended to). */
 function blind(track: string) {
-  const { rows } = readJsonl(runDir("tracks", track, "claims.jsonl"));
-  if (!rows.length) throw new Error(`tracks/${track}/claims.jsonl has no claims`);
-  const byChecker: Record<string, string[]> = {};
-  for (const r of rows as Record<string, string>[])
-    (byChecker[opposite(r.producer_vendor ?? "")] ??= []).push(JSON.stringify({ id: r.id, claim: r.claim, type: r.type, source: r.source }));
+  const inputs = blindInputs(track);
+  if (!Object.keys(inputs).length) throw new Error(`tracks/${track}/claims.jsonl has no claims`);
   mkdirSync(runDir("verify", "input"), { recursive: true });
-  for (const [c, lines] of Object.entries(byChecker)) {
-    writeFileSync(runDir("verify", "input", `${track}.${c}.jsonl`), lines.join("\n") + "\n");
-    const out = `verify/${track}.${c}.jsonl`;
-    console.log(`${c}\tverify/input/${track}.${c}.jsonl\t${out}\t${lines.length} claims${isDone(out) ? "\t(done)" : ""}`);
+  // Verdicts from a checker this track no longer needs (re-researched on the other vendor) go to raw/.
+  for (const f of verdictFiles()) {
+    const [, t, c] = f.match(VERDICT_RE)!;
+    if (t !== track || inputs[c]) continue;
+    mkdirSync(runDir("raw"), { recursive: true });
+    renameSync(runDir("verify", f), runDir("raw", `${new Date().toISOString().replace(/[:.]/g, "")}.prev.${f}`));
+    rmSync(runDir("verify", `${f}.done`), { force: true });
   }
+  for (const [c, text] of Object.entries(inputs)) {
+    writeFileSync(runDir("verify", "input", `${track}.${c}.jsonl`), text);
+    console.log(`${c}\tverify/input/${track}.${c}.jsonl\tverify/${track}.${c}.jsonl\t${text.trim().split("\n").length} claims${isVerified(track, c) ? "\t(done)" : ""}`);
+  }
+}
+
+/**
+ * Copy the claims of tracks/<track>/claims.external.jsonl (Deep Research import) into claims.jsonl. Safe to repeat.
+ * Needs a finished researcher run (else an import would stand in for the missing research), and replaces only
+ * earlier imports (-x ids). It stops if any row's id does not fit its producer, so it can never drop a researcher's claim.
+ */
+function importExternal(track: string) {
+  if (!track) throw new Error("usage: sd import <track>");
+  const ownPath = `tracks/${track}/claims.jsonl`, extPath = `tracks/${track}/claims.external.jsonl`;
+  for (const p of [ownPath, extPath]) if (!exists(runDir(p)) || !isDone(p)) throw new Error(`${p} is not finished (no .done marker); nothing imported`);
+  const own = readJsonl(runDir(ownPath)), ext = readJsonl(runDir(extPath));
+  const errors = [...own.errors, ...ext.errors];
+  type Row = { id?: string; track?: string; producer_vendor?: string };
+  const isImport = (r: Row) => !!r.id?.startsWith(`${track}-x`);
+  const rows = ext.rows as Row[], ownRows = own.rows as Row[];
+  ownRows.forEach((r, i) => { const p = claimIdProblem(track, r); if (p) errors.push(`${ownPath}:${i + 1}: ${p}`); });
+  if (!rows.length) errors.push(`${extPath} has no claims`);
+  rows.forEach((r, i) => {
+    const p = isImport(r) ? claimIdProblem(track, r) : `id ${r.id} must look like ${track}-x001`;
+    if (p) errors.push(`${extPath}:${i + 1}: ${p}`);
+    if (r.track !== track) errors.push(`${extPath}:${i + 1}: track ${r.track} must be ${track}`);
+    if (rows.findIndex((x) => x.id === r.id) !== i) errors.push(`${extPath}:${i + 1}: duplicate id ${r.id}`);
+  });
+  if (errors.length) throw new Error(errors.join("\n") + "\nnothing imported");
+  const kept = ownRows.filter((r) => !isImport(r));
+  const tmp = runDir(`${ownPath}.tmp`);
+  writeFileSync(tmp, [...kept, ...rows].map((r) => JSON.stringify(r)).join("\n") + "\n");
+  renameSync(tmp, runDir(ownPath));
+  console.log(`${ownPath}: ${kept.length} own + ${rows.length} imported claims`);
 }
 
 /** Prints: bin|model|effort|timeout_s for dispatch.sh */
@@ -169,12 +203,12 @@ function finish([vendor, role, base, out, model, rcS, durS, attempt]: string[]) 
   console.log(status);
 }
 
-/** What still needs to run (no .done marker). Lite mode has no verify stage. */
+/** What still needs to run (no .done marker, or verdicts on claims that have changed since). Lite mode has no verify stage. */
 function pendingList(): { research: string[]; verify: string[] } {
   const research: string[] = [], verify: string[] = [];
   for (const t of tracksList()) {
     if (!isDone(`tracks/${t}/claims.jsonl`)) { research.push(t); continue; }
-    if (!isLite()) for (const c of checkersFor(t)) if (!isDone(`verify/${t}.${c}.jsonl`)) verify.push(`${t}.${c}`);
+    if (!isLite()) for (const c of checkersFor(t)) if (!isVerified(t, c)) verify.push(`${t}.${c}`);
   }
   return { research, verify };
 }
@@ -187,7 +221,12 @@ function pending() {
 /** Manual completion marker, e.g. after fixing an output by hand: sd done tracks/t1/claims.jsonl */
 function markDone(relPath: string, on: boolean) {
   if (!relPath) throw new Error("usage: sd done|undone <path relative to run dir>");
-  if (on) { if (!exists(runDir(relPath))) throw new Error(`${relPath} does not exist`); writeFileSync(runDir(relPath + ".done"), "manual " + new Date().toISOString() + "\n"); }
+  if (on) {
+    if (!exists(runDir(relPath))) throw new Error(`${relPath} does not exist`);
+    const v = relPath.match(/^verify\/([^/]+)$/)?.[1].match(VERDICT_RE);
+    const input = v ? blindInputs(v[1])[v[2]] : undefined;
+    writeFileSync(runDir(relPath + ".done"), "manual " + new Date().toISOString() + "\n" + (input ? `claims=${claimsHash(input)}\n` : ""));
+  }
   else rmSync(runDir(relPath + ".done"), { force: true });
   console.log(`${relPath} ${on ? "marked done" : "unmarked"}`);
 }
@@ -209,7 +248,7 @@ function status() {
     intake: () => exists(runDir("intake/assumptions.yaml")),
     decompose: () => tracksList().length > 0,
     research: () => tracksList().length > 0 && tracksList().every((t) => isDone(`tracks/${t}/claims.jsonl`)),
-    verify: () => isLite() || (verdictFiles().length > 0 && pendingList().verify.length === 0),
+    verify: () => isLite() || (has.research() && verdictFiles().length > 0 && pendingList().verify.length === 0),
     merge: () => exists(runDir("merge/ledger.md")),
     design: () => ls(runDir("design/adr")).length > 0,
     estimate: () => exists(runDir("design/estimates.md")),
@@ -226,7 +265,7 @@ function status() {
   const verdicts: Record<string, number> = {};
   let claims = 0;
   for (const t of tracksList()) claims += readJsonl(runDir("tracks", t, "claims.jsonl")).rows.length;
-  for (const f of verdictFiles())
+  for (const f of currentVerdictFiles())
     for (const v of readJsonl(runDir("verify", f)).rows as { verdict: string }[]) verdicts[v.verdict] = (verdicts[v.verdict] ?? 0) + 1;
   console.log(`\nClaims: ${claims} · verdicts: ${JSON.stringify(verdicts)}`);
   const conflicts = (read(runDir("merge/conflicts.md")).match(/^#{2,3} /gm) ?? []).length;
@@ -269,18 +308,21 @@ try {
     case "ls": list(); break;
     case "wsdir": console.log(workspaceDir()); break;
     case "ws": writeContext(); process.stdout.write(contextText()); break;
+    case "context": process.stdout.write(contextText()); break; // print only: dispatch.sh must not repoint CONTEXT.md
     case "dir": console.log(rel(runDir())); break;
     case "mode": console.log(workspace().mode); break;
     case "theme": { const t = workspace().deck.theme_css; console.log(rel(t ? WS(t) : join(ROOT, "templates/deck-theme.css"))); break; }
     case "new": newRun(arg); break;
     case "approve": approve(arg); break;
     case "blind": blind(arg); break;
+    case "import": importExternal(arg); break;
+    case "verdicts": if (!isLite()) for (const f of currentVerdictFiles()) console.log(`verify/${f}`); break;
     case "cfg": cfg(arg, arg2); break;
     case "finish": finish(args.slice(1)); break;
     case "pending": pending(); break;
     case "done": markDone(arg, true); break;
     case "undone": markDone(arg, false); break;
     case "status": status(); break;
-    default: console.log("usage: sd init <name> [--lite] [--dir <folder>] | use <name|path> | ls | wsdir | ws | dir | mode | new <run-id> | approve <gate> | blind <track> | pending | done|undone <path> | status | cfg <vendor> <role>");
+    default: console.log("usage: sd init <name> [--lite] [--dir <folder>] | use <name|path> | ls | wsdir | ws | context | dir | mode | new <run-id> | approve <gate> | blind <track> | import <track> | verdicts | pending | done|undone <path> | status | cfg <vendor> <role>");
   }
 } catch (e) { console.error((e as Error).message); process.exit(1); }

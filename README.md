@@ -146,7 +146,7 @@ Isolated workers run in parallel, each a fresh `claude -p` or `codex exec` proce
 **You:** save Deep Research reports as files in `tracks/<id>/external/`; the skill converts them into claims.
 
 ### 4. Verify: `/sd-verify [track]` (full mode only)
-Each claim goes to the opposite vendor with only `id/claim/type/source` (Chain-of-Verification). Verdicts land in one file per checker vendor, `verify/<track>.<claude|codex>.jsonl` (inputs in `verify/input/`). If the checker vendor is out of quota, those checks wait; they never fall back to the same vendor. Re-running skips finished checks.
+Each claim goes to the opposite vendor with only `id/claim/type/source` (Chain-of-Verification). Verdicts land in one file per checker vendor, `verify/<track>.<claude|codex>.jsonl` (inputs in `verify/input/`). If the checker vendor is out of quota, those checks wait; they never fall back to the same vendor. Re-running skips finished checks. Verdicts count only for the claims they were made on: if a track is re-researched or its claims change, its checks become pending again.
 
 ### 5. Merge: `/sd-merge` → gate
 Opus writes `merge/ledger.md`, `merge/conflicts.md` (dissent kept side by side), `merge/open-questions.md`, the **pre-architecture pack** (`merge/pack/`: scope, glossary, source capabilities, quality/freshness definition, workload scenarios) and `design/slot-selection.md` scoring every HLA / deep-dive / scaling option.
@@ -201,6 +201,7 @@ Nothing finished is lost: every output is a file under the run directory, and ev
 Details that keep resumes safe:
 - An interrupted worker's half-written output has no `.done`, so stage validation fails until it is re-run; on re-run the leftover is moved to `raw/` instead of being mixed in.
 - Quota is recognised from the CLI's own error status (Claude JSON `is_error`/HTTP 429, Codex error events), never from words in the model's answer.
+- A verdict marker also records a hash of the checked claims. Verdicts from before this was added show as pending; if their claims have not changed, accept them with `npm run sd -- done verify/<track>.<vendor>.jsonl`.
 - Fixed something by hand? Mark it finished with `npm run sd -- done tracks/<id>/claims.jsonl` (or `undone` to force a re-run).
 
 ---
@@ -229,7 +230,9 @@ Check `/usage` in Claude Code (and Codex's usage status) before research, verify
 | `npm run sd -- ws` / `dir` / `mode` | Print (and refresh `CONTEXT.md`) workspace paths / the run dir / full or lite |
 | `npm run sd -- new <id>` | Create a run in the current workspace and set it current |
 | `npm run sd -- approve <decompose\|merge\|design>` | Pass a human gate |
-| `npm run sd -- pending` | Research tracks and verify checks that still need to run (no `.done` marker) |
+| `npm run sd -- import <track>` | Copy extracted Deep Research claims into the track's `claims.jsonl` (safe to repeat; needs a finished researcher run; used by `/sd-research`) |
+| `npm run sd -- verdicts` | Verdict files that match the current claims (what `/sd-merge` reads) |
+| `npm run sd -- pending` | Research tracks and verify checks that still need to run (no `.done` marker, or claims changed since the check) |
 | `npm run sd -- done\|undone <path>` | Mark a step finished after a manual fix, or force a re-run |
 | `npm run sd -- blind <track>` | Prepare blind verifier input (used by `/sd-verify`) |
 | `npm run status` | Stage/gate table, pending work, claim verdicts, ADR status, dispatch calls, last quota hit per vendor, **time budget** |
@@ -279,7 +282,7 @@ agents/*.md              agent roles (linked into .claude/agents/sd-<role>.md; p
 AGENTS.md / CLAUDE.md    shared rules for both tools
 CONTEXT.md               generated: current workspace, run, brief and how to cite it (gitignored)
 config/models.yaml       role → vendor/model/effort; CLI binary fallbacks
-scripts/                 sd (CLI), dispatch, validate, estimate (engine), deck, presenter-guide, review (+ review-agy), sync, smoke, dry-run, export-harness
+scripts/                 sd (CLI), dispatch, validate, estimate (engine), deck, presenter-guide, review (+ review-agy), sync, smoke, dry-run (+ regression), export-harness
 templates/               workspace skeleton (workspace.yaml, .gitignore, estimate formulas), mandate, ADR, coverage, seed tracks, Marp theme
 fixtures/workspace/      mini brief + canned run for the dry run
 workspaces/<name>/       one research subject each (committed; raw/, verify/input/ and rendered deck files ignored); or <external folder>/<name>/

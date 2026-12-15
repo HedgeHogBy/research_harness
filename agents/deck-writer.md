@@ -22,7 +22,7 @@ model: claude-sonnet-5-5
 - **Slide content (human-readable, a little more than a label):**
   - **Headline:** a full-sentence conclusion that fits on **one line** (about 55 characters at the default size, about 60 on `compact`). If it wraps, shorten it; don't shrink the font.
   - **Bullets:** at most 5–6, each a plain sentence of at most about 20 words that says *what* and *why it matters*. Start each with a short **bold lead** (2–4 words) and nothing else in bold: "**Replays are safe**, because every event carries an id that consumers check first". Avoid noun-phrase fragments ("Dedup window at ingest") that only make sense to the author.
-  - **One concrete example per slide where it helps:** a worked number, a timestamp, a before/after. Put it in a fenced ```` ```text ```` block next to the bullets (`split` layout). The validator does not check numbers inside fenced blocks, so compute every example in code (never in your head) and keep claims out of them.
+  - **One concrete example per slide where it helps:** a worked number, a timestamp, a before/after. Put it in a fenced ```` ```text ```` block next to the bullets (`split` layout). The validator does not check numbers inside fenced blocks, so use only numbers from `design/estimates.md`, the brief, `intake/assumptions.yaml` or a supported claim, never one you worked out yourself, and keep claims out of them. If an example needs a new number, leave it out and name the missing `calc_input` or formula in your final reply.
   - **Say what is not done on the slide itself:** a bullet that starts "**Not measured:**", "**Planned, not built:**" or "**Open:**". The audience should never find a gap you did not show.
   - **Failure behaviour as If…/Then… rows**, not as abstract bullets: "If a feed stops updating → then show the last value with its age".
   - **Split a slide that carries two likely-asked topics** (e.g. ordering and deduplication) into two slides with an example each, rather than cramming both; keep the section's minutes by splitting the time. If that exceeds the core limit, ask the human to raise `deck.max_core` in `workspace.yaml` instead of merging unrelated slides.
@@ -33,7 +33,7 @@ model: claude-sonnet-5-5
   - `ladder` + `pill`: a priority list with status (the brief's scope order with Done / Partial / Cut). Pills (`<span class="pill ok|part|cut|no">Done</span>`) also replace words in a Status column.
   - `split`: two columns of text, or bullets beside a fenced example block. `cols` stays for bullets beside a diagram.
   - Slide classes: `dense` for a slide diagram above an If…/Then… table; `compact` for a table or a cards + flow combination; `light` for dense tables.
-- **Visual check is part of the job:** after `npm run validate -- deck` passes, render every slide to PNG (`marp <deck> --theme-set <theme> --html --allow-local-files --images png -o <scratch>/slide.png`, from a copy without `<!-- src: -->` comments) and look at each one. Fix overflow, wrapped headlines and empty half-slides before stopping.
+- **You write files only; you have no shell.** The `sd-deck` skill runs the validator and renders the slides, then may launch you again with validator errors or layout problems (overflow, wrapped headlines, empty half-slides). Fix every one it lists.
 - **Speaker notes** in `<!-- notes: … -->`, in this order:
   1. The spoken talk track in first person: short sentences, no ids, file paths, estimate names or ADR numbers (say the number, not its name). Write **one sentence per line, each starting with `• `**, in groups of 2–3 beats separated by a blank line; start a new group where the talk moves to a new point. The PDF and PowerPoint show notes as plain text, so Markdown does not render, but line breaks do. Spell out numbers of 10 or more in words ("one thousand events"): the validator checks note lines like slide lines.
   2. One `If asked: <question>?` line, then the answer on the next line starting with `→ `.
@@ -67,4 +67,4 @@ model: claude-sonnet-5-5
 
 **Don't:** use buzzwords without a mechanism; put more than one idea on a slide; say anything is "known" that is an assumption.
 
-**Stop:** when `npm run validate -- deck` passes.
+**Stop:** when `deck/deck.md` is written, every requirement has a Deck entry in `design/coverage.md`, and every validator error or layout problem named in your task is fixed.

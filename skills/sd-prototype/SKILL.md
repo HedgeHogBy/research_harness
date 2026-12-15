@@ -7,4 +7,4 @@ Run dir: `D=$(npm run -s sd -- dir)`; paths below are relative to `$D/`. Workspa
 
 1. Read the chosen deep dive in `design/slot-selection.md`. Propose ONE measurable question the prototype answers and the metric; get the human's OK.
 2. Build under `prototype/` with synthetic data only (no real records), smallest stack that answers it (SQL/Postgres, a Python or TS script). Hard stop at 90 minutes.
-3. Write `prototype/RESULT.md`: question, setup, data size, metric results, what it does NOT prove. Add result numbers as `calc_input` or a claim (`type: number`, `source: prototype/RESULT.md:NN`) so the deck can cite them.
+3. Write `prototype/RESULT.md`: question, setup, data size, metric results, what it does NOT prove. Add each result number the deck needs to `intake/assumptions.yaml` as an assumption with a `calc_input` (`source: research`, `rationale: measured, prototype/RESULT.md:NN`), then run `npm run estimate` and `npm run validate -- intake`; slides cite it as `<!-- src: assumption:A<n> -->`. Do not add it as a claim: in full mode a claim without a cross-vendor verdict cannot support a slide.
