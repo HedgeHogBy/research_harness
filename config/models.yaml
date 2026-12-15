@@ -6,6 +6,7 @@
 binaries:
   claude: "~/Library/Application Support/Claude/claude-code/*/*/claude.app/Contents/MacOS/claude"
   codex: "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
+  agy: "~/.gemini/bin/agy"   # Antigravity CLI; only scripts/review.sh uses it
 
 # Model ids (aliases used below)
 #   Claude: claude-opus-5-5 (deep reasoning), claude-sonnet-5-5 (workers)
@@ -28,4 +29,7 @@ roles:
   red-team:         { vendor: codex,     codex_model: gpt-6-astra, codex_effort: xhigh, timeout_s: 1800 }
   deck-writer:      { vendor: claude,    claude_model: claude-sonnet-5-5, effort: medium }
   audience-reviewer: { vendor: "per-persona (po: codex, eng: claude, cto: codex)",claude_model: claude-sonnet-5-5, effort: medium, codex_model: gpt-6.1-sol, codex_effort: medium }
+  # Harness reviews (scripts/review.sh; it parses this line with awk, so keep it on one line). vendor: codex | agy (--vendor).
+  # Contract reviews (/sd-spec-review) use *_model_spec + *_effort; code reviews (/sd-arch-review) use *_model + *_effort_code.
+  reviewer:         { vendor: codex, codex_model: gpt-6.2-astra, codex_model_spec: gpt-6.2-sol, codex_effort: high, codex_effort_code: high, agy_model: gemini-4-neon, agy_model_spec: gemini-4-neon, agy_effort: high, agy_effort_code: high, timeout_s: 1800 }
   interviewer:      { vendor: alternate, claude_model: claude-opus-5-5,   effort: high,   codex_model: gpt-6-astra, codex_effort: high }

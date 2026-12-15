@@ -13,6 +13,7 @@
     "status": "tsx scripts/sd.ts status",
     "deck": "bash scripts/deck.sh",
     "dispatch": "bash scripts/dispatch.sh",
+    "review": "bash scripts/review.sh",
     "typecheck": "tsc --noEmit",
     "test": "bash scripts/dry-run.sh",
     "smoke": "bash scripts/smoke.sh",

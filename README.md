@@ -237,6 +237,7 @@ Check `/usage` in Claude Code (and Codex's usage status) before research, verify
 | `npm run estimate` | Regenerate `design/estimates.md` from `calc_input` entries |
 | `npm run deck` | Render diagrams + export PDF/PPTX |
 | `bash scripts/dispatch.sh <claude\|codex> <role> <prompt-file> <out-file> [--web] [--files a,b] [--validate stage:track]` | Run one agent role in a fresh process; exit 0 ok · 3 quota · 4 CLI missing · 5 invalid output · 1 failed |
+| `npm run review -- [scope] [--vendor codex\|agy]` | Review the harness itself in a fresh process (see below); `--help` lists scopes and options |
 | `npm run sync` | (Re)link skills and agents into both tools (`-- --user` also links into `~/.codex/skills`) |
 | `npm run smoke` | One call per CLI, checks ok + ledger |
 | `npm test` | Offline end-to-end dry run on the fixture workspace `fixtures/workspace/` (no LLM calls) |
@@ -244,6 +245,29 @@ Check `/usage` in Claude Code (and Codex's usage status) before research, verify
 | `npm run typecheck` | TypeScript check of `scripts/` and `templates/` |
 
 Use `SD_WORKSPACE=<path>` / `SD_RUN=<id>` to target another workspace or run, and `SD_WORKSPACES_DIR=<folder>` to keep new workspaces outside the repo.
+
+---
+
+## Reviewing the harness itself
+
+Two skills review changes to the harness (not the research). Both run the role `agents/reviewer.md` in a fresh, read-only **Codex** process (default) or **Antigravity CLI** process (`--vendor agy`), and check the result against the `AGENTS.md` principles and this README.
+
+| Skill | Reviews | When |
+|---|---|---|
+| `/sd-arch-review` | scripts, plus any contracts in the diff | before you commit a harness change |
+| `/sd-spec-review` | skills, roles, templates, config, docs | after you add or edit one |
+
+```bash
+npm run review
+```
+
+```bash
+npm run review -- skill sd-verify
+```
+
+Other scopes: `last`, `commit <ref>`, `range a..b`, `full`, `specs`, `recheck reviews/<file>.md`. Reviews go to `reviews/`; prompts and logs go to `reviews/raw/` (ignored). If code or contracts break a principle, the console shows a banner and macOS a notification; `--strict` turns that into exit code 6.
+
+Workspaces are never in scope. Antigravity must not see a brief, so the script refuses `agy` while the repo holds a real workspace, has one in its git history, or has a `CONTEXT.md` that describes one. Use Codex then, or run `agy` in a copy made with `npm run export`. Antigravity is optional: install `agy` and sign in, or set `AGY_BIN`.
 
 ---
 
@@ -255,7 +279,7 @@ agents/*.md              agent roles (linked into .claude/agents/sd-<role>.md; p
 AGENTS.md / CLAUDE.md    shared rules for both tools
 CONTEXT.md               generated: current workspace, run, brief and how to cite it (gitignored)
 config/models.yaml       role → vendor/model/effort; CLI binary fallbacks
-scripts/                 sd (CLI), dispatch, validate, estimate (engine), deck, presenter-guide, sync, smoke, dry-run, export-harness
+scripts/                 sd (CLI), dispatch, validate, estimate (engine), deck, presenter-guide, review (+ review-agy), sync, smoke, dry-run, export-harness
 templates/               workspace skeleton (workspace.yaml, .gitignore, estimate formulas), mandate, ADR, coverage, seed tracks, Marp theme
 fixtures/workspace/      mini brief + canned run for the dry run
 workspaces/<name>/       one research subject each (committed; raw/, verify/input/ and rendered deck files ignored); or <external folder>/<name>/
@@ -270,12 +294,12 @@ workspaces/<name>/       one research subject each (committed; raw/, verify/inpu
 - **Validation fails:** read the listed errors; skills retry a worker once with the errors appended. Fix small things by hand and re-run `npm run validate -- <stage>`.
 - **`[quota]` (exit 3):** the vendor's 5-hour window is used up. See "When a quota runs out" above.
 - **`[invalid]` (exit 5):** the worker finished but its output failed validation; errors are in `raw/*.validate.txt`. Skills re-dispatch once with them appended.
-- **`CLI not found` (exit 4):** set `CLAUDE_BIN` / `CODEX_BIN`, or check `~/.local/bin`.
+- **`CLI not found` (exit 4):** set `CLAUDE_BIN` / `CODEX_BIN` (`AGY_BIN` for Antigravity reviews), or check `~/.local/bin`.
 - **Deck number "not traceable":** add the value as a `calc_input` and re-run `npm run estimate`, or append `<!-- src: estimate:<name> | claim:<id> | brief:<line> -->` to the bullet.
 - **Raw transcripts and the final message of every dispatch:** `<run>/raw/`; per-call log: `<run>/ledger.jsonl`.
 
 ## Rules worth remembering
 
-- The brief and your notes go only to Claude Code and Codex; web searches use generic topic queries.
+- The brief and your notes go only to Claude Code and Codex (Antigravity may review the harness only); web searches use generic topic queries.
 - Everything interviewer-facing traces to a brief line, an assumption id, a supported claim, or an estimate. Unanswered questions stay labeled as assumptions.
 - Workspaces are committed with the policy above; keep this repo (and any external workspace folder) private while it holds a brief, and use `npm run export` to share the harness.
