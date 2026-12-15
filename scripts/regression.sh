@@ -86,6 +86,31 @@ rejects "-x ids are reserved for imported reports" research --track "$T"
 ! "$TSX" scripts/sd.ts import "$T" >/dev/null 2>&1 || fail "$WHAT: imported"
 cmp -s "$CLAIMS" "$TMP/before" || fail "$WHAT: claims.jsonl changed"
 
+WHAT="an invalid extraction leaves the last valid claims.jsonl in place"
+reset; extracted "$T-x001"; perl -pi -e 's/"type":"fact"/"type":"nonsense"/' "$E"; cp "$CLAIMS" "$TMP/before"
+! "$TSX" scripts/sd.ts import "$T" >/dev/null 2>&1 || fail "$WHAT: imported"
+cmp -s "$CLAIMS" "$TMP/before" || fail "$WHAT: claims.jsonl changed"
+
+# stub_job <role> <out-file> <validate> : dispatch to a stub codex that writes $TMP/output; prints dispatch's exit code
+stub_job() { printf '#!/usr/bin/env bash\ncat >/dev/null\ncp "%s" "%s"\n' "$TMP/output" "$2" > "$TMP/codex"; echo job > "$R/raw/p.md"
+  local rc=0; CODEX_BIN="$TMP/codex" bash scripts/dispatch.sh codex "$1" "$R/raw/p.md" "$2" --validate "$3" >/dev/null 2>&1 || rc=$?; echo "$rc"; }
+
+WHAT="fresh research holds only the ids and vendor of the worker that ran"
+reset; grep -- '-c002"' "$CLAIMS" > "$TMP/output"   # a codex claim
+[ "$(stub_job researcher "$CLAIMS" "research:$T")" = 0 ] && [ -e "$CLAIMS.done" ] || fail "$WHAT: a correct claim was refused"
+sed -i.bak -e "s/$T-c002/$T-x007/" -e 's/"producer_vendor":"codex"/"producer_vendor":"chatgpt-dr"/' "$TMP/output"
+[ "$(stub_job researcher "$CLAIMS" "research:$T")" = 5 ] && [ ! -e "$CLAIMS.done" ] || fail "$WHAT: an import-style claim was accepted"
+
+WHAT="a claim must name the track it is stored in"
+reset; perl -pi -e 's/"track":"t1-ingest"/"track":"t2"/ if /-c001"/' "$CLAIMS"
+rejects "track t2 must be $T" research
+
+WHAT="a verify job is finished only when every claim it was given has a verdict"
+reset; head -1 "$CLAIMS" | sed "s/$T-c001/$T-c003/" >> "$CLAIMS"; "$TSX" scripts/sd.ts blind "$T" >/dev/null; cp "$OUT" "$TMP/output"
+[ "$(stub_job verifier "$OUT" "verify:$T")" = 5 ] && [ ! -e "$OUT.done" ] || fail "$WHAT: a partial job was accepted"
+perl -pi -e 's/"track":"t1-ingest"/"track":"t2"/ if /-c003"/' "$CLAIMS"; cp "$TMP/output" "$OUT"; "$TSX" scripts/sd.ts done "verify/$T.codex.jsonl" >/dev/null
+rejects "claim $T-c003: no verdict" verify
+
 WHAT="skills quote run paths in dispatch commands (external workspaces may contain spaces)"
 ! grep -nE 'dispatch\.sh (codex|claude|<).* \$D/' skills/*/SKILL.md || fail "$WHAT"
 

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, rmSync, appendFileSync, copyFileSync, existsS
 import { basename, join } from "node:path";
 import {
   ROOT, WS, rel, workspace, workspacesRoot, resolveWorkspace, absPath, isExternal, INTERNAL_WS_ROOT, CURRENT_FILE, workspaceDir, BRIEF, isLite, runId, runDir, read, exists, ls, readYaml, readJsonl, family,
-  verdictFiles, tracksList, isDone, checkersFor, VERDICT_RE, blindInputs, claimIdProblem, claimsHash, isVerified, currentVerdictFiles,
+  verdictFiles, tracksList, isDone, checkersFor, VERDICT_RE, blindInputs, claimErrors, claimsHash, isVerified, currentVerdictFiles,
 } from "./lib.js";
 
 const args = process.argv.slice(2);
@@ -122,25 +122,21 @@ function blind(track: string) {
 /**
  * Copy the claims of tracks/<track>/claims.external.jsonl (Deep Research import) into claims.jsonl. Safe to repeat.
  * Needs a finished researcher run (else an import would stand in for the missing research), and replaces only
- * earlier imports (-x ids). It stops if any row's id does not fit its producer, so it can never drop a researcher's claim.
+ * earlier imports (-x ids). It stops before writing if either file is invalid
+ * (dispatch already refuses -x ids in fresh researcher output, so an -x row always came from an import).
  */
 function importExternal(track: string) {
   if (!track) throw new Error("usage: sd import <track>");
   const ownPath = `tracks/${track}/claims.jsonl`, extPath = `tracks/${track}/claims.external.jsonl`;
   for (const p of [ownPath, extPath]) if (!exists(runDir(p)) || !isDone(p)) throw new Error(`${p} is not finished (no .done marker); nothing imported`);
   const own = readJsonl(runDir(ownPath)), ext = readJsonl(runDir(extPath));
-  const errors = [...own.errors, ...ext.errors];
-  type Row = { id?: string; track?: string; producer_vendor?: string };
+  type Row = { id?: string };
   const isImport = (r: Row) => !!r.id?.startsWith(`${track}-x`);
   const rows = ext.rows as Row[], ownRows = own.rows as Row[];
-  ownRows.forEach((r, i) => { const p = claimIdProblem(track, r); if (p) errors.push(`${ownPath}:${i + 1}: ${p}`); });
+  // Both files must be valid before claims.jsonl is replaced: its .done marker stays, so it must never hold invalid rows.
+  const errors = [...own.errors, ...ext.errors, ...claimErrors(track, ownRows, ownPath), ...claimErrors(track, rows, extPath)];
   if (!rows.length) errors.push(`${extPath} has no claims`);
-  rows.forEach((r, i) => {
-    const p = isImport(r) ? claimIdProblem(track, r) : `id ${r.id} must look like ${track}-x001`;
-    if (p) errors.push(`${extPath}:${i + 1}: ${p}`);
-    if (r.track !== track) errors.push(`${extPath}:${i + 1}: track ${r.track} must be ${track}`);
-    if (rows.findIndex((x) => x.id === r.id) !== i) errors.push(`${extPath}:${i + 1}: duplicate id ${r.id}`);
-  });
+  rows.forEach((r, i) => { if (!isImport(r)) errors.push(`${extPath}:${i + 1}: imported ids look like ${track}-x001, not ${r.id}`); });
   if (errors.length) throw new Error(errors.join("\n") + "\nnothing imported");
   const kept = ownRows.filter((r) => !isImport(r));
   const tmp = runDir(`${ownPath}.tmp`);

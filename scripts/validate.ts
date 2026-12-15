@@ -2,11 +2,13 @@
 import { z } from "zod";
 import { writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { BRIEF, workspace, isLite, runDir, read, exists, ls, readYaml, readJsonl, family, VERDICT_RE, verdictFiles, currentVerdictFiles, tracksList, isDone, isVerified, checkersFor, opposite, claimIdProblem } from "./lib.js";
+import { BRIEF, workspace, isLite, runDir, read, exists, ls, readYaml, readJsonl, family, VERDICT_RE, verdictFiles, currentVerdictFiles, tracksList, isDone, isVerified, checkersFor, blindInputs, claimErrors, type Claim } from "./lib.js";
 
 // usage: validate <stage|all> [--track <id>]   (--track: check one track only, as dispatch does after each worker)
 const argv = process.argv.slice(2);
-const ONLY = argv.includes("--track") ? argv[argv.indexOf("--track") + 1] : undefined;
+// dispatch adds --producer <vendor> (fresh researcher output) or --checker <vendor> (one finished verify job, which must be complete).
+const opt = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+const ONLY = opt("--track"), PRODUCER = opt("--producer"), CHECKER = opt("--checker");
 
 const errs: string[] = [];
 const warns: string[] = [];
@@ -22,12 +24,6 @@ const Assumption = z.object({
   status: z.enum(["assumed", "confirmed", "overridden"]).optional(),
   calc_input: z.object({ name: z.string().regex(/^[a-z0-9_]+$/), value: z.number(), unit: z.string() }).optional(),
 });
-const Claim = z.object({
-  id: z.string(), track: z.string(), claim: z.string().min(5),
-  type: z.enum(["fact", "number", "vendor_limit", "legal", "recommendation", "assumption"]),
-  source: z.string(), quote: z.string(), retrieved_at: z.string(), producer_vendor: z.string().min(2),
-  confidence: z.enum(["high", "medium", "low"]),
-}).refine((c) => c.type === "assumption" || (c.source.length > 0 && c.quote.length > 0), "non-assumption claims need source + quote");
 const Verdict = z.object({
   claim_id: z.string(), verdict: z.enum(["supported", "partially", "unsupported", "contradicted", "unverifiable"]),
   evidence_url: z.string(), evidence_quote: z.string(), checker_vendor: z.string(), note: z.string(),
@@ -35,7 +31,7 @@ const Verdict = z.object({
 const MANDATE_HEADINGS = ["Objective", "Decision served", "Scope", "Out of scope", "Sources to prefer", "Required output", "Stop condition", "Effort budget", "Vendor"];
 
 const tracks = () => (ONLY ? [ONLY] : tracksList());
-const allClaims = () => tracksList().flatMap((t) => readJsonl(runDir("tracks", t, "claims.jsonl")).rows as z.infer<typeof Claim>[]);
+const allClaims = () => tracksList().flatMap((t) => readJsonl(runDir("tracks", t, "claims.jsonl")).rows as Claim[]);
 const allVerdicts = () => currentVerdictFiles().flatMap((f) => readJsonl(runDir("verify", f)).rows as z.infer<typeof Verdict>[]);
 
 
@@ -216,14 +212,12 @@ const checks: Record<string, () => void> = {
       const { rows, errors } = readJsonl(runDir("tracks", id, "claims.jsonl"));
       errs.push(...errors);
       if (!rows.length) errs.push(`tracks/${id}/claims.jsonl: no claims`);
-      rows.forEach((r, i) => {
-        parse(Claim, r, `tracks/${id}/claims.jsonl:${i + 1}`);
-        const p = claimIdProblem(id, r as { id?: string; producer_vendor?: string });
-        if (p) errs.push(`tracks/${id}/claims.jsonl:${i + 1}: ${p}`);
+      errs.push(...claimErrors(id, rows, `tracks/${id}/claims.jsonl`));
+      if (PRODUCER) (rows as { id?: string; producer_vendor?: string }[]).forEach((r, i) => {
+        if (!r.id?.startsWith(`${id}-c`) || r.producer_vendor !== PRODUCER)
+          errs.push(`tracks/${id}/claims.jsonl:${i + 1}: a researcher on ${PRODUCER} writes ids ${id}-c001… with producer_vendor ${PRODUCER} (got ${r.id}, ${r.producer_vendor})`);
       });
       const ids = (rows as { id?: string }[]).map((r) => r.id);
-      const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
-      if (dup.length) errs.push(`tracks/${id}/claims.jsonl: duplicate claim ids ${[...new Set(dup)].join(", ")}`);
       // A re-run of the researcher rewrites claims.jsonl; imported claims must be copied in again.
       if (!ONLY && isDone(`tracks/${id}/claims.external.jsonl`)) {
         const lost = (readJsonl(runDir("tracks", id, "claims.external.jsonl")).rows as { id: string }[]).filter((r) => !ids.includes(r.id));
@@ -239,7 +233,7 @@ const checks: Record<string, () => void> = {
     const seen = new Map<string, string>();
     for (const f of verdictFiles()) {
       const [, track, fileVendor] = f.match(VERDICT_RE)!;
-      if (ONLY && track !== ONLY) continue;
+      if ((ONLY && track !== ONLY) || (CHECKER && fileVendor !== CHECKER)) continue;
       // Finished verdicts on claims that have changed since: not checked here, reported as pending below.
       if (isDone(`verify/${f}`) && !isVerified(track, fileVendor)) continue;
       const { rows, errors } = readJsonl(runDir("verify", f));
@@ -257,11 +251,15 @@ const checks: Record<string, () => void> = {
         seen.set(v.claim_id, where);
       });
     }
+    // Every claim the checker was given needs a verdict, whatever the claim's own fields say.
+    const complete = (blindText: string) => {
+      for (const l of blindText.split("\n").filter(Boolean)) { const { id } = JSON.parse(l) as { id: string }; if (!seen.has(id)) errs.push(`claim ${id}: no verdict`); }
+    };
+    if (ONLY && CHECKER) complete(read(runDir("verify/input", `${ONLY}.${CHECKER}.jsonl`)));
     if (ONLY) return; // per-worker check stops here; completeness is a stage-level check
     for (const t of tracksList()) for (const c of checkersFor(t))
       if (!isVerified(t, c)) errs.push(`verify/${t}.${c}.jsonl: not done, or the claims changed since it was checked (re-run /sd-verify ${t})`);
-    for (const c of claimsById.values())
-      if (isVerified(c.track, opposite(c.producer_vendor)) && !seen.has(c.id)) errs.push(`claim ${c.id}: no verdict`);
+    for (const t of tracksList()) for (const [c, text] of Object.entries(blindInputs(t))) if (isVerified(t, c)) complete(text);
   },
   merge() {
     ["merge/ledger.md", "merge/conflicts.md", "merge/open-questions.md"].forEach((p) => need(p));

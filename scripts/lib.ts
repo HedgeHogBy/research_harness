@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import YAML from "yaml";
+import { z } from "zod";
 
 export const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 
@@ -128,6 +129,30 @@ export function claimIdProblem(track: string, r: { id?: string; producer_vendor?
   if (kind === "x" && native) return `id ${r.id}: -x ids are reserved for imported reports, but producer_vendor is ${r.producer_vendor}`;
   if (kind === "c" && !native) return `id ${r.id}: an imported claim (producer_vendor ${r.producer_vendor}) needs an -x id`;
   return "";
+}
+
+export const Claim = z.object({
+  id: z.string(), track: z.string(), claim: z.string().min(5),
+  type: z.enum(["fact", "number", "vendor_limit", "legal", "recommendation", "assumption"]),
+  source: z.string(), quote: z.string(), retrieved_at: z.string(), producer_vendor: z.string().min(2),
+  confidence: z.enum(["high", "medium", "low"]),
+}).refine((c) => c.type === "assumption" || (c.source.length > 0 && c.quote.length > 0), "non-assumption claims need source + quote");
+export type Claim = z.infer<typeof Claim>;
+/** Everything wrong with the claims of one track (schema, ids, track field, duplicates). `where` = file name for messages. */
+export function claimErrors(track: string, rows: unknown[], where: string): string[] {
+  const errors: string[] = [];
+  const seen = new Set<unknown>();
+  rows.forEach((row, i) => {
+    const r = (row ?? {}) as { id?: string; track?: string; producer_vendor?: string };
+    const parsed = Claim.safeParse(row);
+    if (!parsed.success) errors.push(`${where}:${i + 1}: ${parsed.error.issues.map((x) => `${x.path.join(".")} ${x.message}`).join("; ")}`);
+    const p = claimIdProblem(track, r);
+    if (p) errors.push(`${where}:${i + 1}: ${p}`);
+    if (r.track !== track) errors.push(`${where}:${i + 1}: track ${r.track} must be ${track}`);
+    if (seen.has(r.id)) errors.push(`${where}:${i + 1}: duplicate claim id ${r.id}`);
+    seen.add(r.id);
+  });
+  return errors;
 }
 
 /** What each checker vendor of a track may see (id/claim/type/source only), as the exact text of its verify/input file. */

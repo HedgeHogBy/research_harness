@@ -99,7 +99,9 @@ done
 if [ "$STATUS" = ok ]; then
   [ -e "$OUT" ] || { echo "worker reported success but $OUT was not written" >&2; exit 1; }
   if [ -n "$VALIDATE" ]; then
-    if ! "$TSX" scripts/validate.ts "${VALIDATE%%:*}" --track "${VALIDATE#*:}" > "$RAW/$STAMP.validate.txt" 2>&1; then
+    WHO=()   # who wrote this output: fresh research must be this vendor's own claims, a verify job must be complete
+    case "$ROLE:$VALIDATE" in researcher:research:*) WHO=(--producer "$VENDOR");; *:verify:*) WHO=(--checker "$VENDOR");; esac
+    if ! "$TSX" scripts/validate.ts "${VALIDATE%%:*}" --track "${VALIDATE#*:}" ${WHO[@]+"${WHO[@]}"} > "$RAW/$STAMP.validate.txt" 2>&1; then
       cat "$RAW/$STAMP.validate.txt" >&2
       echo "[invalid] $ROLE@$VENDOR -> $OUT (no .done; errors in $RAW/$STAMP.validate.txt; retry with them appended)" >&2; exit 5
     fi
