@@ -1,0 +1,121 @@
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import YAML from "yaml";
+
+export const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+
+// ---------------------------------------------------------------------------------------------
+// Workspace = one research subject: its brief, optional assessment, workspace.yaml, estimate formulas and runs/.
+// Lives under <repo>/workspaces/<name>/ by default, or in any external folder:
+//   - $SD_WORKSPACES_DIR (or `sd init <name> --dir <parent>`) picks the parent folder for new workspaces;
+//   - workspaces/CURRENT holds a name (= <repo>/workspaces/<name>) or an absolute path (external workspace);
+//   - $SD_WORKSPACE (path) overrides CURRENT for one command.
+// ---------------------------------------------------------------------------------------------
+const expandHome = (p: string) => (p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : p);
+/** Absolute path; relative paths resolve against the repo root. */
+export const absPath = (p: string) => resolve(ROOT, expandHome(p));
+export const INTERNAL_WS_ROOT = join(ROOT, "workspaces");
+export const CURRENT_FILE = join(INTERNAL_WS_ROOT, "CURRENT");
+/** Default parent folder for workspaces created or selected by bare name. */
+export const workspacesRoot = () => (process.env.SD_WORKSPACES_DIR ? absPath(process.env.SD_WORKSPACES_DIR) : INTERNAL_WS_ROOT);
+/** A bare name means <workspacesRoot>/<name>; anything with a slash or ~ is a path. */
+export const resolveWorkspace = (ref: string) => (/[\/~]/.test(ref) || ref === "." || ref === ".." ? absPath(ref) : join(workspacesRoot(), ref));
+export const isExternal = (dir: string) => relative(ROOT, dir).startsWith("..") || isAbsolute(relative(ROOT, dir));
+
+export type WorkspaceCfg = {
+  name: string;
+  title: string;
+  brief: string; // relative to the workspace; also the citation prefix: "<brief>:NN"
+  assessment?: string;
+  mode: "full" | "lite";
+  prep_hours?: number;
+  started_at?: string;
+  requirements_section?: { start: string; end: string };
+  deck: { theme_css?: string; max_core: number; max_backup: number; sections: Record<string, number> };
+  panel?: string;
+  defaults?: string;
+  presenter_show?: Record<number, string>;
+};
+
+const DEFAULTS: WorkspaceCfg = {
+  name: "", title: "", brief: "brief.md", mode: "full",
+  requirements_section: { start: "Functional Requirements", end: "Deliverables" },
+  deck: { max_core: 12, max_backup: 15, sections: { HLA: 8, Deep: 15, Scale: 7 } },
+};
+
+export function workspaceDir(): string {
+  const env = process.env.SD_WORKSPACE;
+  if (env) return absPath(env);
+  if (!existsSync(CURRENT_FILE)) throw new Error("No current workspace. Create one: npm run sd -- init <name> [--dir <folder>]  (or: npm run sd -- use <name|path>)");
+  const cur = readFileSync(CURRENT_FILE, "utf8").trim();
+  return isAbsolute(cur) ? cur : join(INTERNAL_WS_ROOT, cur);
+}
+export const WS = (...p: string[]) => join(workspaceDir(), ...p);
+/** Repo-relative path for files inside the repo, absolute path for files in an external workspace. */
+export const rel = (p: string) => { const a = resolve(ROOT, p); return isExternal(a) ? a : relative(ROOT, a) || "."; };
+
+let cfgCache: WorkspaceCfg | null = null;
+export function workspace(): WorkspaceCfg {
+  if (cfgCache) return cfgCache;
+  const f = WS("workspace.yaml");
+  if (!existsSync(f)) throw new Error(`${rel(f)} missing (npm run sd -- init <name> writes one)`);
+  const y = (YAML.parse(readFileSync(f, "utf8")) ?? {}) as Partial<WorkspaceCfg>;
+  cfgCache = {
+    ...DEFAULTS, ...y,
+    requirements_section: { ...DEFAULTS.requirements_section!, ...(y.requirements_section ?? {}) },
+    deck: { ...DEFAULTS.deck, ...(y.deck ?? {}), sections: y.deck?.sections ?? DEFAULTS.deck.sections },
+  };
+  return cfgCache;
+}
+export const BRIEF = () => WS(workspace().brief);
+export const isLite = () => workspace().mode === "lite";
+
+export function runId(): string {
+  if (process.env.SD_RUN) return process.env.SD_RUN;
+  const p = WS("runs", "CURRENT");
+  if (!existsSync(p)) throw new Error("No current run. Start one: npm run sd -- new <run-id>");
+  return readFileSync(p, "utf8").trim();
+}
+export const runDir = (...p: string[]) => WS("runs", runId(), ...p);
+
+export const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf8") : "");
+export const exists = (p: string) => existsSync(p);
+export const ls = (dir: string, filter: (n: string) => boolean = () => true) =>
+  existsSync(dir) ? readdirSync(dir).filter(filter).sort() : [];
+export const isDir = (p: string) => existsSync(p) && statSync(p).isDirectory();
+export const readYaml = <T = unknown>(p: string): T => YAML.parse(read(p)) as T;
+
+export function readJsonl(p: string): { rows: unknown[]; errors: string[] } {
+  const rows: unknown[] = [];
+  const errors: string[] = [];
+  read(p).split("\n").forEach((line, i) => {
+    if (!line.trim()) return;
+    try { rows.push(JSON.parse(line)); } catch { errors.push(`${p}:${i + 1} invalid JSON`); }
+  });
+  return { rows, errors };
+}
+
+/** Claude-family vs GPT-family, so "opposite vendor" works for Deep Research imports too. */
+export function family(vendor: string): "claude" | "codex" | "other" {
+  if (/^claude/.test(vendor)) return "claude";
+  if (/^(codex|chatgpt|gpt|openai)/.test(vendor)) return "codex";
+  return "other";
+}
+export const opposite = (vendor: string) => (family(vendor) === "claude" ? "codex" : "claude");
+
+/** Verdict files are one per (track, checker vendor): verify/<track>.<claude|codex>.jsonl. Inputs live in verify/input/. */
+export const VERDICT_RE = /^([^.]+)\.(claude|codex)\.jsonl$/;
+export const verdictFiles = () => ls(runDir("verify"), (n) => VERDICT_RE.test(n));
+export const tracksList = () => ls(runDir("tracks"), (n) => isDir(runDir("tracks", n)));
+/** A step is complete only when dispatch (or the human via `sd done`) wrote <file>.done after a validated success. */
+export const isDone = (relPath: string) => existsSync(runDir(relPath + ".done"));
+/** Checker vendors a track needs: the opposite family of each claim's producer. */
+export function checkersFor(track: string): string[] {
+  const rows = readJsonl(runDir("tracks", track, "claims.jsonl")).rows as { producer_vendor?: string }[];
+  return [...new Set(rows.map((r) => opposite(r.producer_vendor ?? "")))].sort();
+}
+
+/** Estimate formula; workspaces export `default: Formula[]` from estimate.formulas.ts. */
+export type Formula = { name: string; unit: string; uses: string[]; f: (v: Record<string, number>) => number; why: string };
+export const GB = 1e9, DAY = 86_400, MONTH = 30;

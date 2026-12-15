@@ -1,0 +1,32 @@
+{
+  "name": "research-harness",
+  "private": true,
+  "type": "module",
+  "description": "Skills + agents for Claude Code and Codex: cross-vendor verified research, design, deck and rehearsal; outputs go to workspaces in the repo or an external folder",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "sync": "bash scripts/sync.sh",
+    "validate": "tsx scripts/validate.ts",
+    "estimate": "tsx scripts/estimate.ts",
+    "status": "tsx scripts/sd.ts status",
+    "deck": "bash scripts/deck.sh",
+    "dispatch": "bash scripts/dispatch.sh",
+    "typecheck": "tsc --noEmit",
+    "test": "bash scripts/dry-run.sh",
+    "smoke": "bash scripts/smoke.sh",
+    "sd": "tsx scripts/sd.ts",
+    "export": "bash scripts/export-harness.sh"
+  },
+  "dependencies": {
+    "yaml": "^2.5.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@marp-team/marp-cli": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

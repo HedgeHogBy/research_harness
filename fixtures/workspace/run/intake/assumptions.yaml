@@ -1,0 +1,29 @@
+- id: A1
+  statement: Daily status updates = 2,000 stations × 2,880 reports/day.
+  rationale: 30-second reporting interval from the brief.
+  impact_if_wrong: Ingestion sizing changes linearly.
+  confidence: high
+  source: brief
+  status: assumed
+  calc_input: { name: daily_updates, value: 5760000, unit: updates/day }
+- id: A2
+  statement: Peak ingestion is 2× average (reconnect storms).
+  rationale: Guess; vendors batch after outages.
+  impact_if_wrong: Peak capacity under-sized.
+  confidence: low
+  source: assessment
+  calc_input: { name: ingest_peak_factor, value: 2, unit: x }
+- id: A3
+  statement: Monthly users.
+  rationale: Brief.
+  impact_if_wrong: Serving load.
+  confidence: high
+  source: brief
+  calc_input: { name: mau, value: 1000000, unit: users }
+- id: A4
+  statement: DAU/MAU ratio 0.2.
+  rationale: Commuter app guess.
+  impact_if_wrong: Serving load.
+  confidence: low
+  source: assessment
+  calc_input: { name: dau_ratio, value: 0.2, unit: ratio }

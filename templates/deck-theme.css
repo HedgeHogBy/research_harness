@@ -1,0 +1,192 @@
+/* @theme sd */
+/* Default neutral dark palette (charcoal / off-white / soft blue):
+   charcoal #16181D bg · off-white #F3F4F6 text · blue #7CB0F5 accent · amber #E0A458 second accent · grey #9AA3B0 muted · line #343942
+   Type: system sans-serif, no web fonts. For a branded deck, point the workspace's deck.theme_css at your own copy. */
+@import 'default';
+
+:root {
+  --bg: #16181d;
+  --fg: #f3f4f6;
+  --accent: #7cb0f5;
+  --accent-2: #e0a458;
+  --muted: #9aa3b0;
+  --line: #343942;
+  --panel: #20242b;
+  --head: 'Helvetica Neue', Arial, sans-serif;
+  --body: 'Helvetica Neue', Arial, sans-serif;
+}
+
+section {
+  font-family: var(--body);
+  color: var(--fg);
+  background: var(--bg);
+  padding: 64px 80px;
+  font-size: 26px;
+  line-height: 1.45;
+}
+
+h1, h2, h3 { font-family: var(--head); font-weight: 400; letter-spacing: -0.01em; }
+h1 { color: var(--fg); font-size: 44px; line-height: 1.12; margin-bottom: 28px; }
+h1::before { content: ''; display: block; width: 56px; height: 4px; background: var(--accent); margin-bottom: 20px; }
+h2 { color: var(--accent); font-size: 30px; }
+h3 { color: var(--muted); font-size: 18px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+strong { color: var(--accent); font-weight: 500; }
+em { color: var(--muted); }
+a { color: var(--accent); }
+ul, ol { padding-left: 1.1em; }
+li::marker { color: var(--accent); }
+li { margin: 6px 0; }
+
+code { background: var(--panel); color: var(--accent); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 0.85em; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+pre code { border: none; color: var(--fg); }
+
+blockquote { border-left: 3px solid var(--accent); color: var(--fg); background: var(--panel); padding: 12px 20px; margin: 16px 0; }
+
+table { font-size: 20px; border-collapse: collapse; background: transparent; }
+/* The imported 'default' theme paints rows white (and even rows light grey); reset them so light text stays visible on the dark background. */
+table tr, table tr:nth-child(2n), table thead tr { background: transparent; border: none; }
+th, td { border: none; border-bottom: 1px solid var(--line); padding: 8px 14px; background: transparent; color: var(--fg); }
+th { font-family: var(--head); text-transform: uppercase; letter-spacing: 0.06em; font-size: 15px; color: var(--muted); }
+tr:nth-child(2n) td { background: rgba(243, 244, 246, 0.04); }
+section.light table tr:nth-child(2n) td { background: rgba(22, 24, 29, 0.04); }
+
+img { max-height: 440px; background: transparent; }
+
+/* Two columns, text left and diagram right: <div class="cols"><div>…markdown…</div><div>![](img/x.svg)</div></div> */
+.cols { display: grid; grid-template-columns: 2fr 3fr; gap: 32px; align-items: center; }
+.cols > div { min-width: 0; }
+/* Block, not flex: Marp wraps the image in <p>, and a flex item shrinks to its content, leaving width:100% with nothing to
+   resolve against (the SVG then falls back to the browser's 300px default). */
+.cols > div:last-child { display: block; text-align: center; }
+.cols > div:last-child p { margin: 0; }
+/* Mermaid SVGs size to their container, so give them an explicit width or they collapse to 0 in a grid cell. */
+.cols img { width: 100%; height: 540px; max-height: none; object-fit: contain; }
+.cols ul { font-size: 21px; margin: 0; }
+/* Two-column slides carry a tall diagram: tighten padding and headline so it can use the height. */
+section:has(.cols) { padding-top: 36px; padding-bottom: 28px; }
+section:has(.cols) h1 { font-size: 34px; margin-bottom: 10px; }
+section:has(.cols) h1::before { margin-bottom: 10px; }
+
+/* Dense slide for a full-width diagram plus bullets: <!-- _class: dense --> */
+section.dense { padding-top: 44px; }
+section.dense h1 { font-size: 36px; margin-bottom: 12px; }
+section.dense h1::before { margin-bottom: 12px; }
+section.dense img { max-height: 210px; }
+section.dense ul { font-size: 20px; }
+section.dense li { margin: 2px 0; }
+
+/* Assumption footnotes: <div class="fn"><b>A20</b> short plain-language meaning · …</div> */
+section { position: relative; }
+section:has(.fn) { padding-bottom: 104px; }
+.fn { position: absolute; left: 80px; right: 120px; bottom: 22px; font-size: 13px; line-height: 1.4; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+.fn b { color: var(--fg); font-weight: 500; }
+section.light .fn { color: #4a5563; border-color: #d3d7de; }
+section.light .fn b { color: var(--bg); }
+/* A two-column slide with a footnote keeps the footnote's bottom padding and a shorter diagram box. */
+section:has(.cols):has(.fn) .cols img { height: 440px; }
+
+header, footer { font-family: var(--head); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-size: 14px; }
+section::after { font-family: var(--head); color: var(--muted); font-size: 14px; }
+
+/* Section dividers: <!-- _class: divider --> */
+section.divider { background: var(--accent); color: var(--bg); justify-content: center; }
+section.divider h1 { color: var(--bg); font-size: 64px; }
+section.divider h1::before { background: var(--bg); }
+section.divider::after, section.divider em { color: var(--bg); }
+
+/* Title slide: <!-- _class: title --> */
+section.title { justify-content: flex-end; background: radial-gradient(ellipse 70% 55% at 35% 25%, rgba(124, 176, 245, 0.35), rgba(124, 176, 245, 0.10) 45%, transparent 75%), var(--bg); }
+section.title h1 { font-size: 72px; }
+section.title h1::before { display: none; }
+
+/* Light slide for dense tables/diagrams: <!-- _class: light --> */
+section.light { background: var(--fg); color: var(--bg); }
+section.light h1 { color: var(--bg); }
+section.light h2, section.light strong { color: #1f5fae; }
+section.light th, section.light td { color: var(--bg); border-color: #d3d7de; }
+section.light code { background: #e4e8ef; color: var(--bg); border-color: #d3d7de; }
+
+/* Decision callout for a choice slide: <div class="callout"><b>Decision</b> … <br><b>Why</b> …</div> */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); padding: 12px 20px; margin: 0 0 16px; font-size: 20px; line-height: 1.45; }
+.callout b { color: var(--accent); font-family: var(--head); font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; font-size: 15px; margin-right: 8px; }
+/* Decision slide: callout plus a table above a footnote; tighten to fit. <!-- _class: decision --> */
+section.decision { padding-top: 40px; }
+section.decision h1 { font-size: 34px; margin-bottom: 12px; }
+section.decision h1::before { margin-bottom: 10px; }
+section.decision table { font-size: 16px; }
+section.decision th { font-size: 13px; }
+section.decision th, section.decision td { padding: 5px 10px; }
+
+/* Full-size reference diagram in the backup appendix: <!-- _class: figure --> */
+section.figure { padding: 32px 48px 24px; }
+section.figure h1 { font-size: 26px; margin-bottom: 8px; }
+section.figure h1::before { margin-bottom: 8px; }
+section.figure p { margin: 0; text-align: center; }
+section.figure img { width: 100%; height: 600px; max-height: none; object-fit: contain; }
+/* Simplified slide diagrams carry fewer, larger nodes: let the dense slide's diagram be taller. */
+section.dense img[src*="-slide.svg"] { max-height: 170px; width: 100%; object-fit: contain; }
+
+/* Backup index: two columns of "page · question" so 15+ entries fit. <!-- _class: divider index --> */
+section.divider.index { justify-content: flex-start; padding-top: 48px; }
+section.divider.index h1 { font-size: 44px; margin-bottom: 12px; }
+section.divider.index ul { columns: 2; column-gap: 40px; font-size: 17px; line-height: 1.3; list-style: none; padding-left: 0; }
+section.divider.index li { break-inside: avoid; margin: 0 0 8px; }
+
+/* ---------- Visual building blocks (raw HTML inside deck.md; see agents/deck-writer.md "Visual building blocks") ---------- */
+/* Cards: 2–3 parallel ideas. <div class="cards"><div class="card"><h4>Title</h4><p>…</p><span class="eg">example</span></div>…</div> */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 20px; margin: 8px 0 18px; }
+.card { background: var(--panel); border-top: 4px solid var(--accent); border-radius: 0 0 8px 8px; padding: 14px 18px 12px; font-size: 19px; line-height: 1.4; }
+.card h4 { margin: 0 0 6px; font-family: var(--head); font-size: 15px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+.card p { margin: 0 0 6px; }
+.card ul { margin: 0; padding-left: 1em; font-size: 18px; }
+.card li { margin: 2px 0; }
+.card .eg { display: block; margin-top: 6px; color: var(--muted); font-size: 16px; }
+.card.warm { border-top-color: var(--accent-2); }
+.card.muted { border-top-color: var(--line); }
+.card.muted h4 { color: var(--muted); }
+/* Stats: 3–5 headline numbers. <div class="stats"><div class="stat"><b>5,000</b><span>caption</span></div>…</div> */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 16px; margin: 4px 0 18px; }
+.stat { border-left: 4px solid var(--accent); padding: 4px 14px; }
+.stat b { display: block; font-family: var(--head); font-size: 40px; font-weight: 400; color: var(--fg); line-height: 1.1; }
+.stat span { display: block; font-size: 16px; color: var(--muted); line-height: 1.3; }
+/* Flow: process steps joined by arrows; class "me" marks the human decision step. <div class="flow"><div><b>1 · Spec</b>text</div>…</div> */
+.flow { display: flex; align-items: stretch; margin: 8px 0 18px; }
+.flow > div { flex: 1; background: var(--panel); border-radius: 8px; padding: 10px 12px; font-size: 17px; line-height: 1.35; position: relative; margin-right: 26px; }
+.flow > div:last-child { margin-right: 0; }
+.flow > div:not(:last-child)::after { content: '→'; position: absolute; right: -22px; top: 50%; transform: translateY(-50%); color: var(--accent); font-size: 22px; }
+.flow > div b { display: block; color: var(--accent); font-family: var(--head); font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px; }
+.flow > div.me { background: var(--accent); color: var(--bg); }
+.flow > div.me b { color: var(--bg); }
+/* Ladder: a priority list with status. <ul class="ladder"><li><span class="n">1</span><span class="what">…</span><span class="pill ok">Done</span></li><li class="cut">…</li></ul> */
+.ladder { list-style: none; padding: 0; margin: 0; }
+.ladder li { display: flex; align-items: center; gap: 14px; padding: 9px 14px; margin: 0 0 8px; border-radius: 8px; background: var(--panel); font-size: 20px; }
+.ladder li.cut { opacity: 0.7; }
+.ladder .n { font-family: var(--head); color: var(--accent); min-width: 1.4em; }
+.ladder .what { flex: 1; }
+/* Status pills, usable in tables and ladders: <span class="pill ok|part|cut|no">Done</span> */
+.pill { display: inline-block; font-family: var(--head); font-size: 13px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.pill.ok { background: var(--accent); color: var(--bg); }
+.pill.part { background: var(--accent-2); color: var(--bg); }
+.pill.cut { background: var(--line); color: var(--fg); }
+.pill.no { background: #d64545; color: #fff; }
+/* Two columns of text (or text + a fenced example block): <div class="split"><div>…</div><div>…</div></div> */
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+.split > div { min-width: 0; }
+.split ul { font-size: 21px; margin: 0; }
+/* Compact slide for tables or card + flow combinations: <!-- _class: compact --> */
+section.compact { padding-top: 48px; }
+section.compact h1 { font-size: 38px; margin-bottom: 16px; }
+section.compact h1::before { margin-bottom: 14px; }
+section.compact ul { font-size: 21px; }
+section.compact li { margin: 3px 0; }
+section.compact table { font-size: 18px; }
+section.compact th, section.compact td { padding: 6px 12px; }
+/* Dense slide: a slide diagram above an If…/Then… table. <!-- _class: dense --> */
+section.dense { padding-top: 44px; }
+section.dense h1 { font-size: 36px; margin-bottom: 12px; }
+section.dense table { font-size: 17px; margin-top: 4px; }
+section.dense th { font-size: 13px; }
+section.dense th, section.dense td { padding: 5px 12px; }
+section.dense p { font-size: 19px; margin: 8px 0 0; }

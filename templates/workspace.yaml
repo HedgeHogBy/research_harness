@@ -1,0 +1,34 @@
+# Workspace = one research subject. Everything subject-specific lives here, not in the harness.
+name: example
+title: ""                     # shown on the title slide and presenter guide
+brief: brief.md               # path relative to this folder; also the citation prefix (brief.md:NN)
+assessment: null              # optional: your own first take (assumptions, open questions), e.g. assessment.md
+
+# full = cross-vendor verification, audience reviewers, red team.
+# lite = one research pass, no verify stage, no audience reviewers: for short prep windows.
+mode: full
+
+# Time budget (npm run sd -- status warns when a stage is overdue; the last third is rehearsal only).
+prep_hours: 24
+started_at: null              # ISO timestamp; sd init fills it in
+
+# Brief headings that bracket the requirement bullets every R-id must cover.
+requirements_section: { start: "Functional Requirements", end: "Deliverables" }
+
+deck:
+  theme_css: null             # optional path relative to this folder; default: harness templates/deck-theme.css
+  max_core: 12
+  max_backup: 15
+  sections:                   # section key -> minutes; slide notes use "Section: <key>" ("Close" counts toward the last)
+    HLA: 8
+    Deep: 15
+    Scale: 7
+
+# Stated defaults you will assume unless the interviewer says otherwise. Free text.
+defaults: null
+
+# Who is interviewing (used by the interviewer and red-team roles). Free text.
+panel: null
+
+# Optional per-page "Show:" cues for the presenter guide, e.g. { 3: "Start with the user journey…" }
+presenter_show: {}

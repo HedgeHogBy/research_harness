@@ -1,0 +1,6 @@
+# Test workspace for `npm test` (scripts/dry-run.sh). Canned run, no LLM calls.
+name: dry-run
+title: Mini brief (dry run)
+brief: brief.md
+mode: full
+deck: { max_core: 12, max_backup: 15, sections: { HLA: 8, Deep: 15, Scale: 7 } }
